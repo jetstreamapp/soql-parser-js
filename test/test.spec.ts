@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Compose, composeQuery, formatQuery, parseQuery, Query } from '../src';
-import { isQueryValid } from '../src/parser/parser';
+import { MAX_INDENT_UNITS, resolveFormatOptions } from '../src/formatter/formatter';
+import { isQueryValid, MAX_NESTING_DEPTH } from '../src/parser/parser';
 import { testCases } from './test-cases';
 import testCasesForComposeStandAlone from './test-cases-compose';
 import testCasesForFormat from './test-cases-for-format';
@@ -246,5 +247,80 @@ describe('calls individual compose methods', () => {
     ]);
     expect(formatted.parseGroupByClause(parsedQuery.groupBy!)).toEqual('Name,\n\tType');
     expect(formatted.parseOrderBy(parsedQuery.orderBy!)).toEqual('Name DESC,\n\tType');
+  });
+});
+
+const nestedSubqueries = (levels: number) =>
+  `SELECT Id FROM Account WHERE Id IN ${'(SELECT AccountId FROM Contact WHERE AccountId IN '.repeat(levels - 2)}(SELECT AccountId FROM Contact)${')'.repeat(levels - 2)}`;
+const nestedFunctions = (levels: number) => `${'FORMAT('.repeat(levels)}Amount${')'.repeat(levels)}`;
+
+describe('nesting depth limit', () => {
+  it('should parse queries nested up to the limit', () => {
+    expect(() => parseQuery(nestedSubqueries(MAX_NESTING_DEPTH))).not.toThrow();
+    expect(() => parseQuery(nestedSubqueries(MAX_NESTING_DEPTH), { allowPartialQuery: true })).not.toThrow();
+    // the query itself is the first level
+    expect(() => parseQuery(`SELECT ${nestedFunctions(MAX_NESTING_DEPTH - 1)} FROM Opportunity`)).not.toThrow();
+    expect(() =>
+      parseQuery(`SELECT ${nestedFunctions(MAX_NESTING_DEPTH - 1)} FROM Opportunity`, { allowPartialQuery: true }),
+    ).not.toThrow();
+  });
+
+  it('should throw a parse error instead of overflowing the stack for deeply nested subqueries', () => {
+    expect(() => parseQuery(nestedSubqueries(MAX_NESTING_DEPTH + 1))).toThrow(/^Maximum nesting depth of 100 exceeded at position \d+$/);
+    expect(() => parseQuery(nestedSubqueries(MAX_NESTING_DEPTH + 1), { allowPartialQuery: true })).toThrow(
+      /^Maximum nesting depth of 100 exceeded at position \d+$/,
+    );
+    expect(() => parseQuery(`SELECT ${nestedFunctions(MAX_NESTING_DEPTH)} FROM Opportunity`, { allowPartialQuery: true })).toThrow(
+      /^Maximum nesting depth of 100 exceeded at position \d+$/,
+    );
+    expect(() => parseQuery(nestedSubqueries(50_000))).toThrow(/^Maximum nesting depth of 100 exceeded/);
+    expect(isQueryValid(nestedSubqueries(50_000))).toBe(false);
+  });
+
+  it('should throw a parse error for deeply nested functions in SELECT, WHERE, GROUP BY and ORDER BY', () => {
+    const fn = nestedFunctions(50_000);
+    expect(() => parseQuery(`SELECT ${fn} FROM Opportunity`)).toThrow(/^Maximum nesting depth of 100 exceeded/);
+    expect(() => parseQuery(`SELECT Id FROM Opportunity WHERE ${fn} = 1`)).toThrow(/^Maximum nesting depth of 100 exceeded/);
+    expect(() => parseQuery(`SELECT Id FROM Opportunity GROUP BY ROLLUP(${fn})`)).toThrow(/^Maximum nesting depth of 100 exceeded/);
+    expect(() => parseQuery(`SELECT Id FROM Opportunity ORDER BY GROUPING(${fn})`)).toThrow(/^Maximum nesting depth of 100 exceeded/);
+  });
+
+  it('should count sibling constructs separately', () => {
+    const fields = Array.from({ length: MAX_NESTING_DEPTH * 3 }, () => 'FORMAT(Amount)').join(', ');
+    expect(() => parseQuery(`SELECT ${fields}, (SELECT Id FROM Contacts), (SELECT Id FROM Cases) FROM Account`)).not.toThrow();
+  });
+
+  it('should throw rather than recover with ignoreParseErrors or allowPartialQuery', () => {
+    const limit = /^Maximum nesting depth of 100 exceeded/;
+    expect(() => parseQuery(nestedSubqueries(MAX_NESTING_DEPTH + 1), { ignoreParseErrors: true })).toThrow(limit);
+    expect(() => parseQuery(nestedSubqueries(50_000), { ignoreParseErrors: true })).toThrow(limit);
+    expect(() =>
+      parseQuery(`SELECT Id FROM Account WHERE ${nestedFunctions(200)} = 1 AND Name = 'x' LIMIT 5`, { ignoreParseErrors: true }),
+    ).toThrow(limit);
+    expect(() => parseQuery(`WHERE ${nestedFunctions(50_000)} = 1`, { allowPartialQuery: true })).toThrow(
+      /^Maximum nesting depth of 100 exceeded/,
+    );
+  });
+});
+
+describe('format option bounds', () => {
+  it('should cap numIndent', () => {
+    expect(resolveFormatOptions({ numIndent: MAX_INDENT_UNITS }).numIndent).toBe(MAX_INDENT_UNITS);
+    expect(resolveFormatOptions({ numIndent: MAX_INDENT_UNITS + 1 }).numIndent).toBe(MAX_INDENT_UNITS);
+    expect(resolveFormatOptions({ numIndent: 1e9 }).numIndent).toBe(MAX_INDENT_UNITS);
+    expect(resolveFormatOptions({ numIndent: Number.MAX_VALUE }).numIndent).toBe(MAX_INDENT_UNITS);
+    expect(resolveFormatOptions({ numIndent: Infinity }).numIndent).toBe(1);
+  });
+
+  it('should ignore an indentString longer than the cap', () => {
+    expect(resolveFormatOptions({ indentString: ' '.repeat(MAX_INDENT_UNITS) }).indentString).toBe(' '.repeat(MAX_INDENT_UNITS));
+    expect(resolveFormatOptions({ indentString: ' '.repeat(MAX_INDENT_UNITS + 1) }).indentString).toBe('\t');
+  });
+
+  it('should format with out of range options without throwing', () => {
+    const soql = "SELECT Id, (SELECT Id FROM Contacts) FROM Account WHERE Name = 'a' AND Id = '1'";
+    const formatted = formatQuery(soql, { numIndent: 1e9, indentString: ' ' });
+    expect(formatted).toContain(`\n${' '.repeat(MAX_INDENT_UNITS)}AND Id = '1'`);
+    expect(formatQuery(soql, { numIndent: 2, indentString: ' '.repeat(1e6) })).toContain("\n\t\tAND Id = '1'");
   });
 });

@@ -6,8 +6,8 @@ name: Changelog
 # and by then the version has already been derived. Label a pull request `skip-changelog` to
 # opt out.
 #
-# This file is shared verbatim with jetstreamapp/sf-formula-parser - keep the two copies in
-# sync when changing it.
+# This file is shared verbatim by jetstreamapp/sf-formula-parser, jetstreamapp/soql-parser-js,
+# jetstreamapp/simple-excel and jetstreamapp/simple-xml - keep every copy in sync when changing it.
 
 on:
   pull_request:

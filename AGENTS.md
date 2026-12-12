@@ -111,7 +111,7 @@ entry that merely mentions a breaking change cannot turn a patch into a major:
 vocabulary; anything else is an error rather than a guess, because guessing risks publishing a
 breaking change as a patch. Internal or tooling-only entries go under `### Changed`. An empty
 `[Unreleased]` aborts the release. `npm run release:increment` shows the reasoning without
-releasing.
+releasing. Headings inside fenced code blocks and HTML comments are not read as sections.
 
 The `Changelog` workflow enforces this on every pull request that touches published code: it fails
 if `CHANGELOG.md` was not updated, and then fails again if `[Unreleased]` does not classify to a
@@ -119,14 +119,19 @@ bump — so a touched-but-empty section is caught too. Label a pull request `ski
 out when a change genuinely needs no entry.
 
 The script refuses to run unless you are on `main`, the working tree is clean, and your branch
-matches `origin/main`. It then dispatches the release workflow with the computed version and tails
-the run. The bump, build and publish all happen on CI, so npm provenance (OIDC) is preserved —
-running the release locally would lose it.
+matches `origin/main`. It then dispatches the `Release` workflow with the computed version, the
+commit it verified and a correlation id, and tails the run with that id. The workflow validates all
+three before it creates any credential: it runs only on the default branch, only with `auto`, a
+bump keyword or an `x.y.z` version, and only if the branch is still at the verified commit. The
+bump, build and publish all happen on CI, so npm provenance (OIDC) is preserved — running the
+release locally would lose it.
 
 Release commits pass `--no-verify`: they are machine generated from already checked files, and a
 hook failing mid-release would abort after the npm publish.
 
 `scripts/derive-increment.mjs`, `scripts/release.mjs`, `.githooks/pre-commit` and the
-`.github/workflows/ci.yml`, `release.yml` and `changelog.yml` workflows are shared verbatim
-with [sf-formula-parser](https://github.com/jetstreamapp/sf-formula-parser) — keep the copies in
-sync when changing them.
+`.github/workflows/release.yml` and `changelog.yml` workflows are shared verbatim with
+[sf-formula-parser](https://github.com/jetstreamapp/sf-formula-parser),
+[simple-excel](https://github.com/jetstreamapp/simple-excel) and
+[simple-xml](https://github.com/jetstreamapp/simple-xml); `.github/workflows/ci.yml` is shared
+verbatim with sf-formula-parser only. Keep the copies in sync when changing them.

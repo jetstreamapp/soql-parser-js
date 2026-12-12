@@ -126,6 +126,8 @@ console.log(isQueryValid(soql));
 console.log(isQueryValid(soql));
 ```
 
+When validating SOQL from an untrusted source, cap the length of the input yourself: the parser has no input-length limit. Nesting is limited: queries, subqueries and function calls may nest 100 levels deep in total, and anything deeper is rejected as invalid. `stripComments`, `hasComments` and `getComments` are lenient, best-effort lexical helpers, so their output is not evidence that a query is valid.
+
 ### Composing Queries
 
 Build a `Query` data structure to have it converted back into a SOQL query.

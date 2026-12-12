@@ -4,6 +4,52 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- **Unterminated string literals are now rejected.** The lexer used to accept a string with no
+  closing quote (`WHERE Name = 'abc`), including one ending in a trailing backslash or whose only
+  closing quote was escaped (`'abc\'`), so `parseQuery` succeeded, `isQueryValid` returned `true`
+  and `composeQuery` re-emitted the open literal. An application that validated user-supplied SOQL
+  and then appended its own clauses (a sharing or tenant filter, say) could have those clauses
+  absorbed into the string. These inputs now throw `Unterminated string literal at position N`,
+  matching unterminated block comments and Salesforce itself, and they throw with
+  `allowPartialQuery` and `ignoreParseErrors` as well, since the error comes from the lexer.
+  `stripComments`, `hasComments` and `getComments` are unchanged and stay lenient.
+- **The release workflow validates its inputs before any credential is created.** The `version`
+  input was passed to release-it as a bare argument, and release-it runs `--hooks.*=<command>`
+  options in a shell, so anyone able to dispatch the workflow could run commands with the release
+  token. The input must now be `auto`, `major`, `minor`, `patch` or `x.y.z`, and is passed as
+  `--increment=<value>`. The workflow also refuses to run from any ref but the default branch.
+
+### Fixed
+
+- **Deeply nested queries fail with a parse error instead of overflowing the stack.** Subqueries and
+  function calls nested thousands of levels deep used to surface as
+  `RangeError: Maximum call stack size exceeded`. Queries, subqueries and function calls may now nest
+  100 levels deep in total, and anything deeper throws `Maximum nesting depth of 100 exceeded at
+  position N`, with `ignoreParseErrors` as well. The parser has no input-length limit, so applications that parse untrusted SOQL
+  should still cap its size themselves.
+- **`numIndent` and `indentString` are bounded.** `numIndent` is capped at 32 and an `indentString`
+  longer than 32 characters is ignored like any other invalid value, so a huge value (`--indent 1e9`
+  on the CLI, or options forwarded from an untrusted source) no longer throws `Invalid string
+  length` or allocates an enormous string for every line.
+- **The CLI reports errors as a single `Error: <message>` line** on stderr with exit code 1, rather
+  than an uncaught exception with a stack trace. This covers invalid queries and `compose` input
+  that is not valid JSON. Line breaks in error messages are replaced with spaces.
+- The docs playground no longer leaves the previous output or error on screen after the query is
+  cleared.
+- **`npm run release` releases the commit it verified.** The branch could move while the
+  confirmation prompt was open, and the workflow would then publish the newer commit under a
+  version derived from the older changelog. The branch is now re-checked after the prompt and the
+  plan is read from the original commit. If local and remote branches both advance during
+  confirmation, the script aborts. The workflow also checks the original commit at dispatch.
+- **`npm run release` watches its own run.** It took the newest run that appeared after
+  dispatching, which could be someone else's. Each dispatch now carries a correlation id that is
+  shown in the run name and matched exactly. Releases are also limited to one at a time.
+- **A heading inside a fenced code block or HTML comment in `[Unreleased]` is no longer read as a
+  changelog section**, so an entry that shows a heading in an example cannot change the bump. An
+  unclosed fence or comment is an error. Comment markers inside inline code are treated as text.
+
 ## [8.1.5] - 2026-11-22
 
 ### Changed

@@ -3,8 +3,14 @@ name: Release
 # Actions are pinned to a commit SHA with the version in a trailing comment: a tag is mutable
 # and can be repointed at new code, a SHA cannot.
 #
-# This file is shared verbatim with jetstreamapp/sf-formula-parser - keep the two copies in
-# sync when changing it.
+# Shared by sf-formula-parser, soql-parser-js, simple-excel and simple-xml. Keep all copies in sync.
+
+# The correlation id in the name is how `npm run release` finds the run it dispatched among any
+# others, so it watches its own release and not a concurrent one.
+run-name: >-
+  ${{ inputs.correlation-id
+  && format('Release {0} ({1})', inputs.version, inputs.correlation-id)
+  || format('Release {0}', inputs.version) }}
 
 on:
   workflow_dispatch:
@@ -17,6 +23,25 @@ on:
         required: false
         default: auto
         type: string
+      sha:
+        # Set by `npm run release` to the commit it verified and derived the version from. The
+        # branch can move between that check and this run starting; when it has, the release is
+        # refused rather than publishing a commit nobody looked at under a version derived from
+        # an older changelog. Leave empty when running by hand.
+        description: 'Commit the release must be cut from - the run fails if the branch has moved past it'
+        required: false
+        default: ''
+        type: string
+      correlation-id:
+        description: 'Set by `npm run release` so it can find this run. Leave empty when running by hand'
+        required: false
+        default: ''
+        type: string
+
+# One release at a time. Two at once would race to bump, tag and publish from the same commit.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -24,9 +49,46 @@ permissions:
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     steps:
+      # First, before any credential exists and before any code from the repository runs.
+      - name: Validate dispatch
+        env:
+          INPUT: ${{ inputs.version }}
+          EXPECTED_SHA: ${{ inputs.sha }}
+          CORRELATION_ID: ${{ inputs.correlation-id }}
+          REF: ${{ github.ref }}
+          RELEASE_REF: refs/heads/${{ github.event.repository.default_branch }}
+        run: |
+          # "Run workflow" offers every branch and tag, and the steps below run that ref's scripts
+          # and dependencies with the App token and npm publish rights.
+          if [ "$REF" != "$RELEASE_REF" ]; then
+            echo "::error::Releases are cut from $RELEASE_REF, but this run was dispatched on $REF."
+            exit 1
+          fi
+          # The version becomes an argument to release-it, which reads options such as
+          # --hooks.before:init=<command> from its command line and runs them in a shell. Shell
+          # quoting does not stop that, so only an exact keyword or x.y.z gets through. `[[ =~ ]]`
+          # matches the whole string, where `grep -x` would accept any one matching line.
+          if [[ -n "$INPUT" && ! "$INPUT" =~ ^(auto|major|minor|patch|[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::version must be auto, major, minor, patch or an x.y.z version."
+            exit 1
+          fi
+          if [[ -n "$EXPECTED_SHA" && ! "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::sha must be a full 40 character commit SHA."
+            exit 1
+          fi
+          if [[ -n "$EXPECTED_SHA" && "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::Expected to release $EXPECTED_SHA, but $REF is now at $GITHUB_SHA. Pull, review what landed, and run the release again."
+            exit 1
+          fi
+          if [[ -n "$CORRELATION_ID" && ! "$CORRELATION_ID" =~ ^[0-9a-f-]{1,64}$ ]]; then
+            echo "::error::correlation-id must be hexadecimal digits and dashes."
+            exit 1
+          fi
+
       - name: Generate GitHub App token
         id: app-token
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
@@ -37,6 +99,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # No `ref`: the default is the commit this run was dispatched at (github.sha), which is
+          # the one validated above, not whatever the branch points to by the time this step runs.
           fetch-depth: 0
           # Persisted for the release commit, tag and push that release-it makes later.
           token: ${{ steps.app-token.outputs.token }}
@@ -58,6 +122,12 @@ jobs:
           else
             VALUE="$INPUT"
             echo "Using the version supplied to the workflow: $VALUE"
+          fi
+          # Checked again here because this is the value release-it receives, whichever branch
+          # above produced it.
+          if [[ ! "$VALUE" =~ ^(major|minor|patch|[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "::error::Refusing to release: '$VALUE' is not major, minor, patch or an x.y.z version."
+            exit 1
           fi
           echo "value=$VALUE" >> "$GITHUB_OUTPUT"
         env:
@@ -88,7 +158,8 @@ jobs:
           git config user.email "${USER_ID}+${APP_SLUG}[bot]@users.noreply.github.com"
 
       - name: Release
-        run: npm run release:ci -- "$VERSION" --ci
+        # --increment= binds the value to that one option, so it can never be read as another.
+        run: npm run release:ci -- --increment="$VERSION" --ci
         env:
           VERSION: ${{ steps.resolve.outputs.value }}
           GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
