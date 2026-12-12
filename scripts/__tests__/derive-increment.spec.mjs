@@ -60,6 +60,16 @@ describe('parseUnreleasedSections', () => {
     expect(parseUnreleasedSections(changelog(body))).toEqual([{ heading: 'Fixed', entries: 1 }]);
   });
 
+  it('preserves headings between inline examples of comment delimiters', () => {
+    const body = '### Fixed\n\n- Handle `<!--`\n\n### Breaking Changes\n\n- Remove `-->` support';
+    expect(deriveIncrement(changelog(body)).increment).toBe('major');
+  });
+
+  it('matches equal backtick runs and still recognizes real comments', () => {
+    const body = '### Fixed\n\n- Handle ``a ` <!--`` and `<!--`\n- stray ` <!--\n### Added\n- example\n-->';
+    expect(deriveIncrement(changelog(body)).increment).toBe('patch');
+  });
+
   it('treats a section holding only a comment as empty', () => {
     expect(parseUnreleasedSections(changelog('### Added\n\n<!-- nothing yet -->\n\n### Fixed\n\n- real entry'))).toEqual([
       { heading: 'Fixed', entries: 1 },

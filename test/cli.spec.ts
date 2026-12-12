@@ -308,6 +308,13 @@ describe('CLI', () => {
   });
 
   describe('errors', () => {
+    it('keeps errors on one line when a token contains line breaks', async () => {
+      const { stdout, stderr, exitCode } = await run(['parse', "SELECT Id FROM Account 'first\r\nsecond\u2028third\u2029last'"]);
+      expect(exitCode).toBe(1);
+      expect(stdout).toBe('');
+      expect(stderr).toMatch(/^Error: .*first second third last.*\n$/);
+    });
+
     it('should print the parse error without a stack trace and exit 1', async () => {
       const { stdout, stderr, exitCode } = await run(['parse', "SELECT Id FROM Account WHERE Name = 'abc"]);
       expect(exitCode).toBe(1);

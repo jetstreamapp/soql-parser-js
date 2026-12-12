@@ -66,6 +66,16 @@ function incrementForSection(heading) {
   );
 }
 
+// Only matched backtick runs of equal length delimit inline code. A stray backtick
+// must not hide a real comment later on the line.
+function findCommentStart(line) {
+  if (!line.includes('<!--')) return -1;
+  for (const match of line.matchAll(/(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|<!--/g)) {
+    if (match[0] === '<!--') return match.index;
+  }
+  return -1;
+}
+
 /**
  * Walks a Markdown document line by line, tracking the two block contexts in which a line that
  * looks like a heading is not one: fenced code and HTML comments. Without this, a changelog entry
@@ -108,7 +118,7 @@ function* scanMarkdown(markdown) {
           commentLine = null;
         }
       } else {
-        const start = rest.indexOf('<!--');
+        const start = findCommentStart(rest);
         if (start === -1) {
           text += rest;
           rest = '';

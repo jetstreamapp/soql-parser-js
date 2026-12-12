@@ -35,19 +35,20 @@ All notable changes to this project will be documented in this file.
   length` or allocates an enormous string for every line.
 - **The CLI reports errors as a single `Error: <message>` line** on stderr with exit code 1, rather
   than an uncaught exception with a stack trace. This covers invalid queries and `compose` input
-  that is not valid JSON.
+  that is not valid JSON. Line breaks in error messages are replaced with spaces.
 - The docs playground no longer leaves the previous output or error on screen after the query is
   cleared.
 - **`npm run release` releases the commit it verified.** The branch could move while the
   confirmation prompt was open, and the workflow would then publish the newer commit under a
   version derived from the older changelog. The branch is now re-checked after the prompt and the
-  commit is passed to the workflow, which fails if the branch has moved past it.
+  plan is read from the original commit. If local and remote branches both advance during
+  confirmation, the script aborts. The workflow also checks the original commit at dispatch.
 - **`npm run release` watches its own run.** It took the newest run that appeared after
   dispatching, which could be someone else's. Each dispatch now carries a correlation id that is
   shown in the run name and matched exactly. Releases are also limited to one at a time.
 - **A heading inside a fenced code block or HTML comment in `[Unreleased]` is no longer read as a
   changelog section**, so an entry that shows a heading in an example cannot change the bump. An
-  unclosed fence or comment is an error.
+  unclosed fence or comment is an error. Comment markers inside inline code are treated as text.
 
 ## [8.1.5] - 2026-11-22
 

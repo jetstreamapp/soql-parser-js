@@ -200,6 +200,7 @@ function runCommand(): void {
 try {
   runCommand();
 } catch (ex) {
-  console.error(`Error: ${ex instanceof Error ? ex.message : String(ex)}`);
+  const message = ex instanceof Error ? ex.message : String(ex);
+  console.error(`Error: ${message.replace(/[\r\n\u2028\u2029]+/g, ' ')}`);
   process.exit(1);
 }

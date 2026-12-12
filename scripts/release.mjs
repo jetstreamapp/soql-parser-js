@@ -68,8 +68,6 @@ function assertReleasable() {
 
 /**
  * Fetches the release branch and returns its commit, failing unless the local branch is on it.
- * The version and changelog shown in the plan were read from the local tree, so they describe
- * that commit and no other.
  */
 function assertInSync() {
   run('git', ['fetch', 'origin', RELEASE_BRANCH, '--quiet']);
@@ -106,8 +104,13 @@ if (unrecognized.length > 0) {
   fail(`Unrecognized option: ${unrecognized.join(', ')}\n  Usage: npm run release [-- major|minor|patch|x.y.z] [--dry-run] [--yes]`);
 }
 
-const { version: current } = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8'));
-const changelog = readChangelog();
+// Preview local edits on dry runs. For a real release, read both files from the exact
+// commit we will send to the workflow, even if another terminal updates the checkout.
+const sha = dryRun ? null : assertReleasable();
+const { version: current } = JSON.parse(
+  sha ? run('git', ['show', `${sha}:package.json`]) : readFileSync(join(rootDir, 'package.json'), 'utf8'),
+);
+const changelog = sha ? run('git', ['show', `${sha}:CHANGELOG.md`]) : readChangelog();
 
 let version;
 let reason;
@@ -138,9 +141,6 @@ if (dryRun) {
   process.exit(0);
 }
 
-// Checked before the prompt so an obviously unreleasable tree fails without asking first
-assertReleasable();
-
 if (!skipConfirmation) {
   if (!process.stdin.isTTY) {
     fail('Not a TTY - re-run with --yes to dispatch without confirmation.');
@@ -157,7 +157,9 @@ if (!skipConfirmation) {
 // Checked again after the prompt, which can sit open for any length of time. The commit is then
 // handed to the workflow, which refuses to run if the branch has moved past it by the time it
 // starts - the dispatch itself can only name the branch, not a commit.
-const sha = assertInSync();
+if (assertInSync() !== sha) {
+  fail(`${RELEASE_BRANCH} changed after the release plan was prepared. Review the new commit and run the release again.`);
+}
 const correlationId = randomUUID();
 
 run('gh', [
