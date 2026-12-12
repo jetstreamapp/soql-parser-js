@@ -16,7 +16,7 @@ Parse a SOQL query string into a Query data structure.
 
 - `allowPartialQuery?: boolean;` - If provided, you can provide an incomplete soql query. This is useful if you need to parse WHERE clauses, for example. Subqueries are required to be valid.
 - `allowApexBindVariables?: boolean;` - Determines if apex variables are allowed in parsed query. Example: `WHERE Id IN :accountIds`. Only simple Apex is supported. Function calls are not supported. (e.x. `accountMap.keyset()` is not supported)
-- `ignoreParseErrors?: boolean;` - If set to true, then queries with partially invalid syntax will still be parsed, but any clauses with invalid parts will be omitted. The SELECT clause and FROM clause must always be valid, but all other clauses can contain invalid parts.
+- `ignoreParseErrors?: boolean;` - If set to true, then queries with partially invalid syntax will still be parsed, but any clauses with invalid parts will be omitted. The SELECT clause and FROM clause must always be valid, but all other clauses can contain invalid parts. Lexical errors (an unterminated string literal or comment, or an unexpected character) and nesting deeper than 100 levels always throw. The returned query may therefore not represent the whole input, so do not treat it as a validated copy of the original text.
 - `logErrors?: boolean;` - If true, parsing and lexing errors will be logged to the console.
 
 ### ComposeQuery
@@ -25,8 +25,8 @@ Parse a SOQL query string into a Query data structure.
 
 - `format?: boolean` - Apply formatting to the composed query. This will result in a multi-line soql statement.
 - `formatOptions?: FormatOptions` - Only applies if `format` is set to true. Options to apply to the formatter.
-  - `numIndent: number` - Number of times `indentString` is repeated for each level of indentation. Defaults to `1`.
-  - `indentString: string` - The string used for one unit of indentation. Defaults to a tab (`'\t'`). e.g. `{ indentString: ' ', numIndent: 2 }` indents with two spaces per level. Must be whitespace only (spaces and/or tabs); other values are ignored.
+  - `numIndent: number` - Number of times `indentString` is repeated for each level of indentation. Defaults to `1`, capped at `32`.
+  - `indentString: string` - The string used for one unit of indentation. Defaults to a tab (`'\t'`). e.g. `{ indentString: ' ', numIndent: 2 }` indents with two spaces per level. Must be whitespace only (spaces and/or tabs) and at most 32 characters; other values are ignored.
   - `fieldMaxLineLength: number` - Number of characters before wrapping fields (also applies to GROUP BY and ORDER BY items and to value lists in WHERE / HAVING conditions such as `Id IN (...)`, which put every value on its own line when they do not fit). Defaults to `60`.
   - `fieldSubqueryParensOnOwnLine: boolean` - If true and the query includes a subquery, parentheses will be on their own line .
   - `whereClauseOperatorsIndented: boolean` - **Deprecated** - this is always applied and the option is ignored.

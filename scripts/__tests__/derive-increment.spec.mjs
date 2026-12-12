@@ -36,6 +36,50 @@ describe('parseUnreleasedSections', () => {
   it('does not throw on an empty [Unreleased]', () => {
     expect(parseUnreleasedSections(changelog(''))).toEqual([]);
   });
+
+  it('does not read a heading inside a fenced code block as a section', () => {
+    const body = '### Fixed\n\n- the parser, for example:\n\n```md\n### Breaking Changes\n\n- not a real entry\n```\n\n- another fix';
+
+    expect(parseUnreleasedSections(changelog(body))).toEqual([{ heading: 'Fixed', entries: 6 }]);
+    expect(deriveIncrement(changelog(body)).increment).toBe('patch');
+  });
+
+  it('handles tilde fences, indented fences and fences longer than three characters', () => {
+    const tilde = '### Fixed\n\n- x\n\n~~~\n### Added\n```\n### Breaking Changes\n~~~';
+    const indented = '### Fixed\n\n- x\n\n  ```md\n### Added\n  ```';
+    const long = '### Fixed\n\n- x\n\n````md\n```\n### Breaking Changes\n```\n````';
+
+    for (const body of [tilde, indented, long]) {
+      expect(deriveIncrement(changelog(body)).increment).toBe('patch');
+    }
+  });
+
+  it('does not read a heading inside an HTML comment as a section', () => {
+    const body = '<!--\n### Breaking Changes\n\n- template for later\n-->\n\n### Fixed\n\n- typo <!-- ### Added -->';
+
+    expect(parseUnreleasedSections(changelog(body))).toEqual([{ heading: 'Fixed', entries: 1 }]);
+  });
+
+  it('treats a section holding only a comment as empty', () => {
+    expect(parseUnreleasedSections(changelog('### Added\n\n<!-- nothing yet -->\n\n### Fixed\n\n- real entry'))).toEqual([
+      { heading: 'Fixed', entries: 1 },
+    ]);
+  });
+
+  it('does not end [Unreleased] at a `## ` line inside a code block or comment', () => {
+    const body = '### Fixed\n\n```md\n## [9.9.9]\n```\n\n<!--\n## [8.8.8]\n-->\n\n### Added\n\n- a feature';
+
+    expect(deriveIncrement(changelog(body)).increment).toBe('minor');
+  });
+
+  it('throws when a code fence or comment is never closed', () => {
+    expect(() => parseUnreleasedSections(changelog('### Fixed\n\n- x\n\n```md\n### Breaking Changes'))).toThrow(
+      /CHANGELOG\.md:11: this code fence is never closed/,
+    );
+    expect(() => parseUnreleasedSections(changelog('### Fixed\n\n- x\n\n<!-- ### Breaking Changes'))).toThrow(
+      /CHANGELOG\.md:11: this HTML comment is never closed/,
+    );
+  });
 });
 
 describe('deriveIncrement', () => {

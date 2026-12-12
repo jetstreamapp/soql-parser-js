@@ -132,12 +132,12 @@ Many of hte utility functions are provided to easily determine the shape of spec
 
 **ParseQueryConfig**
 
-| Property               | Type    | Description                                                                                                                                                                                                                                   | required | default |
-| ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
-| allowApexBindVariables | boolean | Determines if apex variables are allowed in parsed query. Example: `WHERE Id IN :accountIds`. Only simple Apex is supported. Function calls are not supported. (e.x. `accountMap.keyset()` is not supported)                                  | FALSE    | FALSE   |
-| allowPartialQuery      | boolean | If provided, you can provide an incomplete soql query. This is useful if you need to parse WHERE clauses, for example. Subqueries are required to be valid.                                                                                   | FALSE    | FALSE   |
-| ignoreParseErrors      | boolean | If set to true, then queries with partially invalid syntax will still be parsed, but any clauses with invalid parts will be omitted. The SELECT clause and FROM clause must always be valid, but all other clauses can contain invalid parts. | FALSE    | FALSE   |
-| logErrors              | boolean | If true, parsing and lexing errors will be logged to the console.                                                                                                                                                                             | FALSE    | FALSE   |
+| Property               | Type    | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | required | default |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ------- |
+| allowApexBindVariables | boolean | Determines if apex variables are allowed in parsed query. Example: `WHERE Id IN :accountIds`. Only simple Apex is supported. Function calls are not supported. (e.x. `accountMap.keyset()` is not supported)                                                                                                                                                                                                                                                                                                       | FALSE    | FALSE   |
+| allowPartialQuery      | boolean | If provided, you can provide an incomplete soql query. This is useful if you need to parse WHERE clauses, for example. Subqueries are required to be valid.                                                                                                                                                                                                                                                                                                                                                        | FALSE    | FALSE   |
+| ignoreParseErrors      | boolean | If set to true, then queries with partially invalid syntax will still be parsed, but any clauses with invalid parts will be omitted. The SELECT clause and FROM clause must always be valid, but all other clauses can contain invalid parts. Lexical errors (an unterminated string literal or comment, or an unexpected character) and nesting deeper than 100 levels always throw. The returned query may therefore not represent the whole input, so do not treat it as a validated copy of the original text. | FALSE    | FALSE   |
+| logErrors              | boolean | If true, parsing and lexing errors will be logged to the console.                                                                                                                                                                                                                                                                                                                                                                                                                                                  | FALSE    | FALSE   |
 
 **SoqlComposeConfig**
 
@@ -150,15 +150,15 @@ Many of hte utility functions are provided to easily determine the shape of spec
 
 **FormatOptions**
 
-| Property                         | Type    | Description                                                                                                                                                                                                | required | default |
-| -------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
-| numIndent                        | number  | The number of times `indentString` is repeated for each level of indentation.                                                                                                                              | FALSE    | 1       |
-| indentString                     | string  | The string used for one unit of indentation. e.g. `{ indentString: ' ', numIndent: 2 }` indents with two spaces per level. Must be whitespace only (spaces and/or tabs); other values are ignored.         | FALSE    | `\t`    |
-| fieldMaxLineLength               | number  | The number of characters that the fields should take up before making a new line. Set this to 1 to have every field on its own line. Also applies to GROUP BY / ORDER BY items and `IN (...)` value lists. | FALSE    | 60      |
-| fieldSubqueryParensOnOwnLine     | boolean | If true, the opening and closing parentheses will be on their own line for subqueries.                                                                                                                     | FALSE    | TRUE    |
-| newLineAfterKeywords             | boolean | Adds a new line and indent after all keywords (such as SELECT, FROM, WHERE, ORDER BY, etc..) Setting this to true will add new lines in other places as well, such as complex WHERE clauses                | FALSE    | FALSE   |
-| ~~whereClauseOperatorsIndented~~ | boolean | **Deprecated** If true, indents the where clause operators.                                                                                                                                                | FALSE    | FALSE   |
-| ~~logging~~                      | boolean | **Deprecated** - this is ignored and will be removed in a future version.                                                                                                                                  | FALSE    | FALSE   |
+| Property                         | Type    | Description                                                                                                                                                                                                                  | required | default |
+| -------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
+| numIndent                        | number  | The number of times `indentString` is repeated for each level of indentation. Capped at 32.                                                                                                                                  | FALSE    | 1       |
+| indentString                     | string  | The string used for one unit of indentation. e.g. `{ indentString: ' ', numIndent: 2 }` indents with two spaces per level. Must be whitespace only (spaces and/or tabs) and at most 32 characters; other values are ignored. | FALSE    | `\t`    |
+| fieldMaxLineLength               | number  | The number of characters that the fields should take up before making a new line. Set this to 1 to have every field on its own line. Also applies to GROUP BY / ORDER BY items and `IN (...)` value lists.                   | FALSE    | 60      |
+| fieldSubqueryParensOnOwnLine     | boolean | If true, the opening and closing parentheses will be on their own line for subqueries.                                                                                                                                       | FALSE    | TRUE    |
+| newLineAfterKeywords             | boolean | Adds a new line and indent after all keywords (such as SELECT, FROM, WHERE, ORDER BY, etc..) Setting this to true will add new lines in other places as well, such as complex WHERE clauses                                  | FALSE    | FALSE   |
+| ~~whereClauseOperatorsIndented~~ | boolean | **Deprecated** If true, indents the where clause operators.                                                                                                                                                                  | FALSE    | FALSE   |
+| ~~logging~~                      | boolean | **Deprecated** - this is ignored and will be removed in a future version.                                                                                                                                                    | FALSE    | FALSE   |
 
 ## Examples
 
@@ -332,6 +332,8 @@ const validSoql = `SELECT UserId, COUNT(Id) Account`;
 console.log(isQueryValid(soql));
 console.log(isQueryValid(soql));
 ```
+
+When validating SOQL from an untrusted source, cap the length of the input yourself: the parser has no input-length limit. Nesting is limited: queries, subqueries and function calls may nest 100 levels deep in total, and anything deeper is rejected as invalid. `stripComments`, `hasComments` and `getComments` are lenient, best-effort lexical helpers, so their output is not evidence that a query is valid.
 
 ### Composing Queries
 
@@ -806,6 +808,16 @@ false
 
 ```json
 { "isValid": false }
+```
+
+#### Errors
+
+When a command fails, for example `parse` or `format` given an invalid query or `compose` given input that is not valid JSON, it prints a single `Error: <message>` line to stderr, prints nothing to stdout and exits with code 1.
+
+`npx soql-parser-js parse "SELECT Id FROM Account WHERE Name = 'abc"`
+
+```bash
+Error: Unterminated string literal at position 36
 ```
 
 ### List of options

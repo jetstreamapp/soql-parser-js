@@ -530,5 +530,14 @@ WHERE
     options: { allowApexBindVariables: true },
     isValid: false,
   },
+  // Unterminated string literals: Salesforce rejects these, and accepting them would let text
+  // appended after validation be absorbed into the string
+  { testCase: 184, soql: `SELECT Id FROM Account WHERE Name = 'abc`, isValid: false },
+  { testCase: 185, soql: `SELECT Id FROM Account WHERE Name = 'abc\\`, isValid: false },
+  { testCase: 186, soql: `SELECT Id FROM Account WHERE Name = 'abc\\'`, isValid: false },
+  { testCase: 187, soql: `SELECT Id FROM Account WHERE DISTANCE(Loc__c, GEOLOCATION(1, 2), 'mi) < 10`, isValid: false },
+  { testCase: 188, soql: `SELECT Id FROM Account WHERE Name = 'abc`, options: { ignoreParseErrors: true }, isValid: false },
+  { testCase: 189, soql: `SELECT Id FROM Account WHERE Name = 'abc`, options: { allowPartialQuery: true }, isValid: false },
+  { testCase: 190, soql: `SELECT Id FROM Account WHERE Name = 'abc\\\\'`, isValid: true },
 ];
 export default testCases;

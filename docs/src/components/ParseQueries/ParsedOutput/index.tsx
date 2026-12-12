@@ -16,9 +16,9 @@ export default function ParsedOutput({ query }: ParsedOutputProps): React.JSX.El
   // TODO: debounce
   useEffect(() => {
     try {
-      if (query) {
-        setParsedQuery(parseQuery(query, { allowPartialQuery, ignoreParseErrors, allowApexBindVariables }));
-      }
+      // Reset both so that clearing the input does not leave the previous output or error on screen
+      setInvalidMessage(null);
+      setParsedQuery(query ? parseQuery(query, { allowPartialQuery, ignoreParseErrors, allowApexBindVariables }) : null);
     } catch (ex) {
       setParsedQuery(null);
       setInvalidMessage(ex instanceof Error ? ex.message : String(ex));

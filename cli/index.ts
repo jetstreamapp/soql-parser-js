@@ -118,79 +118,88 @@ if (!command || !query) {
   process.exit(command ? 1 : 0);
 }
 
-switch (command) {
-  case 'parse': {
-    console.log(
-      JSON.stringify(
-        parseQuery(query, {
-          allowApexBindVariables: hasFlag(flags, 'allow-apex', 'a'),
-          allowPartialQuery: hasFlag(flags, 'allow-partial', 'p'),
-          ignoreParseErrors: hasFlag(flags, 'ignore-errors', 'i'),
-        }),
-      ),
-    );
-    break;
-  }
-
-  case 'compose': {
-    const formatOptions = getFormatOptions(flags);
-    const shouldFormat = hasFlag(flags, 'format', 'f');
-    const output = composeQuery(JSON.parse(query), { format: shouldFormat, formatOptions });
-
-    if (hasFlag(flags, 'json', 'j')) {
-      console.log(JSON.stringify({ query: output }));
-    } else {
-      console.log(output);
-    }
-    break;
-  }
-
-  case 'format': {
-    const parseQueryConfig: ParseQueryConfig = {};
-
-    if (hasFlag(flags, 'allow-apex', 'a')) {
-      parseQueryConfig.allowApexBindVariables = true;
-    }
-    if (hasFlag(flags, 'allow-partial', 'p')) {
-      parseQueryConfig.allowPartialQuery = true;
+function runCommand(): void {
+  switch (command) {
+    case 'parse': {
+      console.log(
+        JSON.stringify(
+          parseQuery(query, {
+            allowApexBindVariables: hasFlag(flags, 'allow-apex', 'a'),
+            allowPartialQuery: hasFlag(flags, 'allow-partial', 'p'),
+            ignoreParseErrors: hasFlag(flags, 'ignore-errors', 'i'),
+          }),
+        ),
+      );
+      break;
     }
 
-    const output = formatQuery(query, getFormatOptions(flags), parseQueryConfig);
-    if (hasFlag(flags, 'json', 'j')) {
-      console.log(JSON.stringify({ query: output }));
-    } else {
-      console.log(output);
-    }
-    break;
-  }
+    case 'compose': {
+      const formatOptions = getFormatOptions(flags);
+      const shouldFormat = hasFlag(flags, 'format', 'f');
+      const output = composeQuery(JSON.parse(query), { format: shouldFormat, formatOptions });
 
-  case 'valid': {
-    const parseQueryConfig: ParseQueryConfig = {};
-
-    if (hasFlag(flags, 'allow-apex', 'a')) {
-      parseQueryConfig.allowApexBindVariables = true;
-    }
-    if (hasFlag(flags, 'allow-partial', 'p')) {
-      parseQueryConfig.allowPartialQuery = true;
-    }
-
-    const isValid = isQueryValid(query, parseQueryConfig);
-    if (hasFlag(flags, 'json', 'j')) {
-      console.log(JSON.stringify({ isValid }));
-    } else {
-      if (isValid) {
-        console.log('true');
+      if (hasFlag(flags, 'json', 'j')) {
+        console.log(JSON.stringify({ query: output }));
       } else {
-        console.error('false');
-        process.exit(1);
+        console.log(output);
       }
+      break;
     }
-    break;
-  }
 
-  default: {
-    console.error(`Unknown command: ${command}`);
-    printUsage();
-    process.exit(1);
+    case 'format': {
+      const parseQueryConfig: ParseQueryConfig = {};
+
+      if (hasFlag(flags, 'allow-apex', 'a')) {
+        parseQueryConfig.allowApexBindVariables = true;
+      }
+      if (hasFlag(flags, 'allow-partial', 'p')) {
+        parseQueryConfig.allowPartialQuery = true;
+      }
+
+      const output = formatQuery(query, getFormatOptions(flags), parseQueryConfig);
+      if (hasFlag(flags, 'json', 'j')) {
+        console.log(JSON.stringify({ query: output }));
+      } else {
+        console.log(output);
+      }
+      break;
+    }
+
+    case 'valid': {
+      const parseQueryConfig: ParseQueryConfig = {};
+
+      if (hasFlag(flags, 'allow-apex', 'a')) {
+        parseQueryConfig.allowApexBindVariables = true;
+      }
+      if (hasFlag(flags, 'allow-partial', 'p')) {
+        parseQueryConfig.allowPartialQuery = true;
+      }
+
+      const isValid = isQueryValid(query, parseQueryConfig);
+      if (hasFlag(flags, 'json', 'j')) {
+        console.log(JSON.stringify({ isValid }));
+      } else {
+        if (isValid) {
+          console.log('true');
+        } else {
+          console.error('false');
+          process.exit(1);
+        }
+      }
+      break;
+    }
+
+    default: {
+      console.error(`Unknown command: ${command}`);
+      printUsage();
+      process.exit(1);
+    }
   }
+}
+
+try {
+  runCommand();
+} catch (ex) {
+  console.error(`Error: ${ex instanceof Error ? ex.message : String(ex)}`);
+  process.exit(1);
 }

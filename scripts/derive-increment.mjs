@@ -4,8 +4,9 @@
  * CHANGELOG.md, so the version follows the changes that were written down rather than
  * whoever starts the release picking a bump by hand.
  *
- * This file is shared verbatim with jetstreamapp/sf-formula-parser - keep the two copies in
- * sync when changing the rules.
+ * This file is shared verbatim by jetstreamapp/sf-formula-parser, jetstreamapp/soql-parser-js,
+ * jetstreamapp/simple-excel and jetstreamapp/simple-xml - keep every copy in sync when changing
+ * the rules.
  *
  * The vocabulary is Keep a Changelog's, plus `Breaking Changes` for majors:
  *
@@ -66,23 +67,102 @@ function incrementForSection(heading) {
 }
 
 /**
- * Returns the body of the `## [Unreleased]` section along with the 1-based line number that body
- * starts on, so errors can point at a real CHANGELOG.md line.
+ * Walks a Markdown document line by line, tracking the two block contexts in which a line that
+ * looks like a heading is not one: fenced code and HTML comments. Without this, a changelog entry
+ * that shows `### Breaking Changes` in a code example would be read as that section and turn a
+ * patch into a major.
+ *
+ * Yields `{ lineNumber, text, code }` per line. `text` is the line with any HTML comment removed,
+ * so a line that is only a comment comes back blank. `code` is true for the lines of a fenced
+ * block, including the fences themselves - they are content, but never headings.
+ *
+ * Throws when a fence or comment is still open at the end of the document. It would hide
+ * everything after it, including real headings, so there is no safe reading of what follows.
+ */
+function* scanMarkdown(markdown) {
+  let fence = null;
+  let commentLine = null;
+  let lineNumber = 0;
+
+  for (const line of markdown.split('\n')) {
+    lineNumber += 1;
+
+    if (fence) {
+      const closing = line.match(/^\s*(`{3,}|~{3,})\s*$/);
+      if (closing && closing[1][0] === fence.char && closing[1].length >= fence.length) {
+        fence = null;
+      }
+      yield { lineNumber, text: line, code: true };
+      continue;
+    }
+
+    let text = '';
+    let rest = line;
+    while (rest !== '') {
+      if (commentLine !== null) {
+        const end = rest.indexOf('-->');
+        if (end === -1) {
+          rest = '';
+        } else {
+          rest = rest.slice(end + 3);
+          commentLine = null;
+        }
+      } else {
+        const start = rest.indexOf('<!--');
+        if (start === -1) {
+          text += rest;
+          rest = '';
+        } else {
+          text += rest.slice(0, start);
+          rest = rest.slice(start + 4);
+          commentLine = lineNumber;
+        }
+      }
+    }
+
+    const opening = text.match(/^\s*(`{3,}|~{3,})/);
+    if (opening) {
+      fence = { char: opening[1][0], length: opening[1].length, lineNumber };
+    }
+    yield { lineNumber, text, code: Boolean(opening) };
+  }
+
+  if (fence) {
+    throw new Error(`CHANGELOG.md:${fence.lineNumber}: this code fence is never closed, so the sections after it cannot be read.`);
+  }
+  if (commentLine !== null) {
+    throw new Error(`CHANGELOG.md:${commentLine}: this HTML comment is never closed, so the sections after it cannot be read.`);
+  }
+}
+
+/**
+ * Returns the `## [Unreleased]` section: its body as written, the 1-based line number that body
+ * starts on so errors can point at a real CHANGELOG.md line, and the body's scanned lines.
  */
 function findUnreleasedSection(changelog) {
-  const start = changelog.search(/^## \[Unreleased\]/m);
-  if (start === -1) {
+  const rawLines = changelog.split('\n');
+  let startLine = null;
+  let endLine = rawLines.length + 1;
+  const lines = [];
+
+  for (const line of scanMarkdown(changelog)) {
+    const isHeading = !line.code && line.text.startsWith('## ');
+    if (startLine === null) {
+      if (isHeading && line.text.startsWith('## [Unreleased]')) {
+        startLine = line.lineNumber + 1;
+      }
+    } else if (isHeading) {
+      endLine = line.lineNumber;
+      break;
+    } else {
+      lines.push(line);
+    }
+  }
+
+  if (startLine === null) {
     throw new Error('CHANGELOG.md has no `## [Unreleased]` section.');
   }
-  const rest = changelog.slice(start);
-  const end = rest.indexOf('\n## ', 1);
-  const section = end === -1 ? rest : rest.slice(0, end);
-  return {
-    body: section.slice(section.indexOf('\n') + 1),
-    // `slice(0, start)` ends with the newline before the heading, so its line count is the
-    // heading's own line number and the body begins on the next one
-    startLine: changelog.slice(0, start).split('\n').length + 1,
-  };
+  return { body: rawLines.slice(startLine - 1, endLine - 1).join('\n'), startLine, lines };
 }
 
 /** Returns the body of the `## [Unreleased]` section, without its heading line */
@@ -97,30 +177,31 @@ export function readUnreleasedSection(changelog) {
  * tables, and skipping those could drop a `Breaking Changes` heading and turn a major into a
  * minor.
  *
+ * Headings are only read outside fenced code and HTML comments (see scanMarkdown). The lines of a
+ * code block count as content of the section they sit in; a comment counts as nothing.
+ *
  * Throws when a non-blank line sits before the first `### ` heading. Ignoring it would derive the
  * bump from the remaining headings alone, so `Breaking: ...` written as loose prose above
  * `### Fixed` would publish as a patch.
  */
 export function parseUnreleasedSections(changelog) {
-  const { body, startLine } = findUnreleasedSection(changelog);
+  const { lines } = findUnreleasedSection(changelog);
   const sections = [];
   const unsectioned = [];
   let current = null;
-  let lineNumber = startLine - 1;
 
-  for (const line of body.split('\n')) {
-    lineNumber += 1;
-    const heading = line.match(/^###\s+(.*\S)\s*$/);
+  for (const { lineNumber, text, code } of lines) {
+    const heading = code ? null : text.match(/^###\s+(.*\S)\s*$/);
     if (heading) {
       if (current) {
         sections.push(current);
       }
       current = { heading: heading[1], entries: 0 };
-    } else if (line.trim() !== '') {
+    } else if (text.trim() !== '') {
       if (current) {
         current.entries += 1;
       } else {
-        unsectioned.push(`    CHANGELOG.md:${lineNumber}: "${line.trim()}"`);
+        unsectioned.push(`    CHANGELOG.md:${lineNumber}: "${text.trim()}"`);
       }
     }
   }

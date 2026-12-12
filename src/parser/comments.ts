@@ -2,7 +2,7 @@
  * Comment utilities that operate on the raw query string without parsing it.
  *
  * These intentionally do NOT share the lexer's scanner: the lexer is strict
- * (it throws on unterminated comments and unexpected characters), while these
+ * (it throws on unterminated comments, unterminated strings and unexpected characters), while these
  * utilities are lenient so they can be safely applied to any string - including
  * invalid SOQL - without throwing. Only two constructs are recognized:
  * string literals ('...' with backslash escapes, so comment markers inside

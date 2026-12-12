@@ -64,15 +64,25 @@ export type ResolvedFormatOptions = Required<
 >;
 
 /**
+ * Upper bound for both `numIndent` and the length of `indentString`, so that options forwarded from
+ * an untrusted source cannot make every output line allocate an enormous string.
+ */
+export const MAX_INDENT_UNITS = 32;
+
+/**
  * Applies defaults to the provided format options
  */
 export function resolveFormatOptions(options: FormatOptions = {}): ResolvedFormatOptions {
   const newLineAfterKeywords = options.newLineAfterKeywords ?? false;
   return {
-    // `>= 1` instead of `> 0` so that a fractional value does not floor down to no indentation at all
-    numIndent: utils.isNumber(options.numIndent) && options.numIndent >= 1 ? Math.floor(options.numIndent) : 1,
+    // `>= 1` instead of `> 0` so that a fractional value does not floor down to no indentation at all.
+    // Capped because the indentation is built with String.repeat for every line of output.
+    numIndent: utils.isNumber(options.numIndent) && options.numIndent >= 1 ? Math.min(Math.floor(options.numIndent), MAX_INDENT_UNITS) : 1,
     // Anything other than whitespace would be emitted into the query itself and produce invalid SOQL
-    indentString: utils.isString(options.indentString) && /^[ \t]*$/.test(options.indentString) ? options.indentString : '\t',
+    indentString:
+      utils.isString(options.indentString) && options.indentString.length <= MAX_INDENT_UNITS && /^[ \t]*$/.test(options.indentString)
+        ? options.indentString
+        : '\t',
     fieldMaxLineLength: utils.isNumber(options.fieldMaxLineLength) ? options.fieldMaxLineLength : 60,
     // Subquery parens must be on their own line if there is a new line after every keyword
     fieldSubqueryParensOnOwnLine: newLineAfterKeywords || (options.fieldSubqueryParensOnOwnLine ?? true),

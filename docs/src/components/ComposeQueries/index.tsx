@@ -27,20 +27,22 @@ export default function ComposeQueries({ selectedQuery }: ComposeQueriesProps) {
   }, [selectedQuery]);
 
   useEffect(() => {
+    if (!queryObj.trim()) {
+      setParsedQuery('');
+      return;
+    }
     try {
-      if (queryObj) {
-        setParsedQuery(
-          composeQuery(JSON.parse(queryObj), {
-            format: formatQuery,
-            formatOptions: {
-              fieldMaxLineLength,
-              fieldSubqueryParensOnOwnLine,
-              newLineAfterKeywords,
-              numIndent,
-            },
-          }),
-        );
-      }
+      setParsedQuery(
+        composeQuery(JSON.parse(queryObj), {
+          format: formatQuery,
+          formatOptions: {
+            fieldMaxLineLength,
+            fieldSubqueryParensOnOwnLine,
+            newLineAfterKeywords,
+            numIndent,
+          },
+        }),
+      );
     } catch (ex) {
       // ignore
     }

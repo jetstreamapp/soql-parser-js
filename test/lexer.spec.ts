@@ -523,6 +523,31 @@ describe('Lexer - comments', () => {
     expect(() => tokenize('SELECT /* oops')).toThrow('Unterminated comment at position 7');
   });
 
+  it('should throw for an unterminated string literal', () => {
+    expect(() => tokenize("SELECT Id FROM Account WHERE Name = 'abc")).toThrow('Unterminated string literal at position 36');
+  });
+
+  it('should throw for a string literal ending in a trailing backslash', () => {
+    expect(() => tokenize("SELECT Id FROM Account WHERE Name = 'abc\\")).toThrow('Unterminated string literal at position 36');
+  });
+
+  it('should throw for a string literal whose only closing quote is escaped', () => {
+    expect(() => tokenize("SELECT Id FROM Account WHERE Name = 'abc\\'")).toThrow('Unterminated string literal at position 36');
+  });
+
+  it('should throw for a lone opening quote', () => {
+    expect(() => tokenize("'")).toThrow('Unterminated string literal at position 0');
+  });
+
+  it('should throw for an unterminated geolocation unit', () => {
+    expect(() => tokenize("'mi")).toThrow('Unterminated string literal at position 0');
+  });
+
+  it('should accept a string literal ending in an escaped backslash', () => {
+    const tokens = tokenize("SELECT Id FROM Account WHERE Name = 'abc\\\\'");
+    expect(tokens.find(token => token.kind === TokenKind.STRING_LITERAL)?.text).toBe("'abc\\\\'");
+  });
+
   it('should still throw for a lone forward slash', () => {
     expect(() => tokenize('SELECT Id / FROM Account')).toThrow(/Unexpected character/);
   });

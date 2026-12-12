@@ -589,6 +589,7 @@ export function tokenize(input: string): Token[] {
       // single quote
       const start = pos;
       pos++; // skip opening quote
+      let terminated = false;
       while (pos < len) {
         const c = input.charCodeAt(pos);
         if (c === 92) {
@@ -599,9 +600,15 @@ export function tokenize(input: string): Token[] {
         if (c === 39) {
           // closing quote
           pos++;
+          terminated = true;
           break;
         }
         pos++;
+      }
+      if (!terminated) {
+        // Covers a trailing backslash too, which moves pos past the end of input. Accepting the
+        // literal would let text appended to a "valid" query be absorbed into the string.
+        throw new Error(`Unterminated string literal at position ${start}`);
       }
       const text = input.substring(start, pos);
       // Check for GEOLOCATION_UNIT: content is exactly 'mi' or 'km'

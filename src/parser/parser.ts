@@ -55,6 +55,18 @@ export interface ParseQueryConfig {
 // WHERE and HAVING share the condition grammar, but some functions (FORMULA, DISTANCE) are only valid in WHERE
 type ConditionContext = 'WHERE' | 'HAVING';
 
+/**
+ * How deep queries, subqueries and function calls may nest inside each other before parsing fails.
+ * Far beyond anything Salesforce accepts, and well short of what exhausts the call stack.
+ */
+export const MAX_NESTING_DEPTH = 100;
+
+/**
+ * Thrown when nesting exceeds MAX_NESTING_DEPTH. Unlike other parse errors it is never recovered
+ * from under `ignoreParseErrors`: the limit is a resource guard, so it always rejects the query.
+ */
+class NestingDepthError extends Error {}
+
 // ---- Clause-starting keywords that cannot be aliases ----
 const CLAUSE_KEYWORDS = new Set<TokenKind>([
   TokenKind.SELECT,
@@ -87,6 +99,7 @@ const CLAUSE_KEYWORDS = new Set<TokenKind>([
 class SoqlParser {
   private tokens: Token[];
   private pos: number = 0;
+  private depth: number = 0;
   private config: ParseQueryConfig;
 
   constructor(tokens: Token[], config: ParseQueryConfig) {
@@ -142,6 +155,27 @@ class SoqlParser {
 
   isAtEnd(): boolean {
     return this.peek().kind === TokenKind.EOF;
+  }
+
+  /**
+   * Runs one level of a recursive construct (a query or subquery, or a function's parameter list),
+   * throwing a NestingDepthError once the nesting exceeds MAX_NESTING_DEPTH. Without it, deeply
+   * nested input exhausts the call stack and surfaces as a RangeError.
+   */
+  private nested<T>(parse: () => T): T {
+    if (this.depth >= MAX_NESTING_DEPTH) {
+      const message = `Maximum nesting depth of ${MAX_NESTING_DEPTH} exceeded at position ${this.peek().start}`;
+      if (this.config.logErrors) {
+        console.log(message);
+      }
+      throw new NestingDepthError(message);
+    }
+    this.depth++;
+    try {
+      return parse();
+    } finally {
+      this.depth--;
+    }
   }
 
   private error(message: string): Error {
@@ -242,6 +276,10 @@ class SoqlParser {
   // ====================================================================
 
   parseSelectStatement(isSubquery: boolean = false): Query | Subquery {
+    return this.nested(() => this.parseSelectStatementBody(isSubquery));
+  }
+
+  private parseSelectStatementBody(isSubquery: boolean): Query | Subquery {
     const fields = this.parseSelectClause();
     const fromResult = this.parseFromClause();
 
@@ -275,6 +313,10 @@ class SoqlParser {
   }
 
   parseSelectStatementPartial(): Query {
+    return this.nested(() => this.parseSelectStatementPartialBody());
+  }
+
+  private parseSelectStatementPartialBody(): Query {
     let fields: FieldType[] | undefined;
     let fromResult: { sObject: string; alias?: string; sObjectPrefix?: string[] } | undefined;
 
@@ -495,6 +537,9 @@ class SoqlParser {
             this.synchronize();
           }
         } catch (e) {
+          if (e instanceof NestingDepthError) {
+            throw e;
+          }
           if (this.config.logErrors) {
             console.log(e);
           }
@@ -1413,6 +1458,10 @@ class SoqlParser {
   }
 
   private parseFunctionExpression(skipAggregate: boolean, includeType: boolean = true): (string | FieldFunctionExpression)[] {
+    return this.nested(() => this.parseFunctionExpressionBody(skipAggregate, includeType));
+  }
+
+  private parseFunctionExpressionBody(skipAggregate: boolean, includeType: boolean): (string | FieldFunctionExpression)[] {
     this.expect(TokenKind.L_PAREN);
     const params: (string | FieldFunctionExpression)[] = [];
 

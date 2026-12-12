@@ -84,6 +84,16 @@ false
 { "isValid": false }
 ```
 
+#### Errors
+
+When a command fails, for example `parse` or `format` given an invalid query or `compose` given input that is not valid JSON, it prints a single `Error: <message>` line to stderr, prints nothing to stdout and exits with code 1.
+
+`npx soql-parser-js parse "SELECT Id FROM Account WHERE Name = 'abc"`
+
+```bash
+Error: Unterminated string literal at position 36
+```
+
 ### List of options
 
 `soql-parser-js --help`

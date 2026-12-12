@@ -228,6 +228,19 @@ describe('CLI', () => {
       );
     });
 
+    it('should cap a huge --indent instead of failing', async () => {
+      const { stdout, exitCode } = await run([
+        'format',
+        "SELECT Id FROM Account WHERE Name = 'a' AND Id = '1'",
+        '-t',
+        ' ',
+        '--indent',
+        '1e9',
+      ]);
+      expect(exitCode).toBe(0);
+      expect(stdout).toEqual(`SELECT Id\nFROM Account\nWHERE Name = 'a'\n${' '.repeat(32)}AND Id = '1'\n`);
+    });
+
     it('should format with -t short flag', async () => {
       const { stdout, exitCode } = await run(['format', "SELECT Id FROM Account WHERE Name = 'a' AND Id = '1'", '-t', '  ']);
       expect(exitCode).toBe(0);
@@ -291,6 +304,30 @@ describe('CLI', () => {
       const { stdout, exitCode } = await run(['valid', 'SELECT Id', '-p']);
       expect(exitCode).toBe(0);
       expect(stdout.trim()).toBe('true');
+    });
+  });
+
+  describe('errors', () => {
+    it('should print the parse error without a stack trace and exit 1', async () => {
+      const { stdout, stderr, exitCode } = await run(['parse', "SELECT Id FROM Account WHERE Name = 'abc"]);
+      expect(exitCode).toBe(1);
+      expect(stdout).toBe('');
+      expect(stderr).toBe('Error: Unterminated string literal at position 36\n');
+    });
+
+    it('should print an error for compose input that is not JSON and exit 1', async () => {
+      const { stdout, stderr, exitCode } = await run(['compose', '{not json']);
+      expect(exitCode).toBe(1);
+      expect(stdout).toBe('');
+      expect(stderr).toMatch(/^Error: /);
+      expect(stderr).not.toMatch(/\n\s+at /);
+    });
+
+    it('should print an error for an invalid query passed to format and exit 1', async () => {
+      const { stderr, exitCode } = await run(['format', 'SELECT FROM']);
+      expect(exitCode).toBe(1);
+      expect(stderr).toMatch(/^Error: /);
+      expect(stderr).not.toMatch(/\n\s+at /);
     });
   });
 });
