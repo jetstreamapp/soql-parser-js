@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [8.1.6] - 2026-12-13
+
 ### Security
 
 - **Unterminated string literals are now rejected.** The lexer used to accept a string with no
@@ -1261,7 +1263,8 @@ export interface FunctionExp {
   - `function isSubquery(query: Query | Subquery): query is Subquery`
   - Look at the README and refer to the unit tests for example usage.
 
-[Unreleased]: https://github.com/jetstreamapp/soql-parser-js/compare/8.1.5...HEAD
+[Unreleased]: https://github.com/jetstreamapp/soql-parser-js/compare/8.1.6...HEAD
+[8.1.6]: https://github.com/jetstreamapp/soql-parser-js/compare/8.1.5...8.1.6
 [8.1.5]: https://github.com/jetstreamapp/soql-parser-js/compare/8.1.4...8.1.5
 [8.1.4]: https://github.com/jetstreamapp/soql-parser-js/compare/8.1.3...8.1.4
 [8.1.3]: https://github.com/jetstreamapp/soql-parser-js/compare/8.1.2...8.1.3
