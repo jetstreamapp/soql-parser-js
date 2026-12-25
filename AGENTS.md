@@ -6,11 +6,11 @@ Use conventional commit style messages.
 
 ## Dependency overrides
 
-Both `package.json` files carry an `overrides` block whose only job is to clear `npm audit` findings
-that an upstream pin holds open: a dependency asking for a vulnerable range when a patched release
-already exists. Every entry is temporary. When upgrading dependencies, check whether each override
-is still needed by removing it, reinstalling and re-running `npm audit`, and drop the ones upstream
-has caught up on.
+`overrides` in either `package.json` have one job: clearing `npm audit` findings that an upstream
+pin holds open, where a dependency asks for a vulnerable range when a patched release already
+exists. Every entry is temporary. When upgrading dependencies, check whether each override is still
+needed by removing it, reinstalling and re-running `npm audit`, and drop the ones upstream has
+caught up on. The root package currently needs none.
 
 Key each override on the range the dependent asks for (`"uuid@8": "^11.1.1"`) rather than nesting
 it under a parent (`"sockjs": { "uuid": ... }`). A keyed rule only applies to edges whose requested
@@ -21,6 +21,16 @@ serve-handler's own `minimatch@3.1.5` with 9.0.9 and left `docusaurus serve` cal
 is no longer a function. A bare key (`"argparse": "^2.0.1"`) applies to every request of that
 package, which is fine when every dependent accepts the new range. After changing an override, check
 `npm ls <package>` for the dependents that should not have moved.
+
+The docs overrides for `css-what` and `parse5` cross a major onto releases that ship ES modules
+only. Their CommonJS dependents (`css-select`, `cheerio`, `svgo`) load them through `require()`,
+which is why the docs site needs Node 20.19 or later.
+
+One docs-site advisory group stays flagged because no usable release fixes it: `domutils` is
+patched only in 4.1, and the `css-select` 4 and 5 copies behind `cheerio` and `renderkid` throw
+`adapter.isTag is not a function` when handed it. It only ever parses HTML from our own build.
+Remove this note once Docusaurus moves to `cheerio` and `html-webpack-plugin` releases that depend
+on `domutils@^4.1.0` or later.
 
 ## Formatting
 
