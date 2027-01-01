@@ -10,6 +10,10 @@ All notable changes to this project will be documented in this file.
   around an aggregate of a relationship field, such as `FORMAT(MAX(Account.CreatedDate)) newest`, returned
   `Account.newest` instead of `newest`. Relationship fields grouped with `ROLLUP` or `CUBE` kept the
   relationship (`Account.Industry`), while the same field in a plain `GROUP BY` returned `Industry`.
+- **`getFlattenedFields` returns the right column for `GROUPING()`.** `GROUPING(Account.Industry) grp`
+  returned `Account.grp` instead of `grp`, and without an alias it returned `Account.Industry` (or the
+  bare field name) instead of `expr0`. Salesforce returns `GROUPING()` as a flat aggregate column,
+  numbered with the other aggregate expressions that have no alias.
 
 ## [8.1.6] - 2026-12-13
 

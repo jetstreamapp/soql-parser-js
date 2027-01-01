@@ -252,6 +252,31 @@ describe('getFlattenedFields', () => {
     expect(fields).toEqual(['LastName']);
   });
 
+  it('Should use only the alias for GROUPING() of a relationship field', () => {
+    const query = parseQuery(
+      'SELECT Account.Industry ind, GROUPING(Account.Industry) grp, COUNT(Id) cnt FROM Contact GROUP BY ROLLUP(Account.Industry)',
+    );
+    expect(utils.getFlattenedFields(query)).toEqual(['ind', 'grp', 'cnt']);
+  });
+
+  it('Should number GROUPING() without an alias along with the other aggregate expressions', () => {
+    const query = parseQuery(
+      'SELECT LeadSource, GROUPING(LeadSource), GROUPING(Account.Industry), COUNT(Id) FROM Contact GROUP BY CUBE(LeadSource, Account.Industry)',
+    );
+    expect(utils.getFlattenedFields(query)).toEqual(['LeadSource', 'expr0', 'expr1', 'expr2']);
+  });
+
+  it('Should recognize GROUPING() in any letter case on a composed query', () => {
+    const fields = utils.getFlattenedFields({
+      fields: [
+        { type: 'FieldFunctionExpression', functionName: 'grouping', parameters: ['Account.Industry'], alias: 'grp' },
+        { type: 'FieldFunctionExpression', functionName: 'Grouping', parameters: ['Account.Industry'] },
+      ],
+      sObject: 'Contact',
+    });
+    expect(fields).toEqual(['grp', 'expr0']);
+  });
+
   it(`Should not blow up with invalid input`, () => {
     expect(utils.getFlattenedFields({})).toEqual([]);
     expect(utils.getFlattenedFields(null as any)).toEqual([]);
