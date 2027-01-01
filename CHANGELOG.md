@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [8.1.7] - 2027-01-01
+
 ### Fixed
 
 - **`getFlattenedFields` returns the right column for two kinds of aggregate query.** An aliased function
@@ -1274,7 +1276,8 @@ export interface FunctionExp {
   - `function isSubquery(query: Query | Subquery): query is Subquery`
   - Look at the README and refer to the unit tests for example usage.
 
-[Unreleased]: https://github.com/jetstreamapp/soql-parser-js/compare/8.1.6...HEAD
+[Unreleased]: https://github.com/jetstreamapp/soql-parser-js/compare/8.1.7...HEAD
+[8.1.7]: https://github.com/jetstreamapp/soql-parser-js/compare/8.1.6...8.1.7
 [8.1.6]: https://github.com/jetstreamapp/soql-parser-js/compare/8.1.5...8.1.6
 [8.1.5]: https://github.com/jetstreamapp/soql-parser-js/compare/8.1.4...8.1.5
 [8.1.4]: https://github.com/jetstreamapp/soql-parser-js/compare/8.1.3...8.1.4
