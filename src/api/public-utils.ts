@@ -191,6 +191,14 @@ export function getFlattenedFields(
           return field.alias || field.field;
         }
         case 'FieldFunctionExpression': {
+          // GROUPING() is only valid with GROUP BY ROLLUP/CUBE, so it is always a flat aggregate result column
+          if ((field.functionName || '').toUpperCase() === 'GROUPING') {
+            if (field.alias) {
+              return field.alias;
+            }
+            currUnAliasedAggExp++;
+            return `expr${currUnAliasedAggExp}`;
+          }
           let params = getParams(field);
           // If the parameter has dot notation and the first entry is the object name/alias, remove it
           params = params.map(param => {
