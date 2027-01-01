@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`getFlattenedFields` returns the right column for two kinds of aggregate query.** An aliased function
+  around an aggregate of a relationship field, such as `FORMAT(MAX(Account.CreatedDate)) newest`, returned
+  `Account.newest` instead of `newest`. Relationship fields grouped with `ROLLUP` or `CUBE` kept the
+  relationship (`Account.Industry`), while the same field in a plain `GROUP BY` returned `Industry`.
+
 ## [8.1.6] - 2026-12-13
 
 ### Security
