@@ -169,6 +169,11 @@ export function getFlattenedFields(
       (output: { [field: string]: string }, clause) => {
         if (isGroupByField(clause)) {
           output[clause.field.toLocaleLowerCase()] = clause.field;
+        } else if (isGroupByFn(clause) && ['ROLLUP', 'CUBE'].includes((clause.fn.functionName || '').toUpperCase())) {
+          // ROLLUP and CUBE group by plain fields, listed as parameters
+          (clause.fn.parameters || []).filter(isString).forEach(field => {
+            output[field.toLocaleLowerCase()] = field;
+          });
         }
         return output;
       },
@@ -200,7 +205,7 @@ export function getFlattenedFields(
             return param;
           });
 
-          if (field.alias && (field.isAggregateFn || isAggregateResult)) {
+          if (field.alias && (field.isAggregateFn || isNestedParamAggregateFunction(field) || isAggregateResult)) {
             return field.alias;
           }
 

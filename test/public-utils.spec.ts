@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FieldSubquery } from '../src';
+import { FieldSubquery, parseQuery } from '../src';
 import * as utils from '../src/api/public-utils';
 import { testCases } from './public-utils-test-data';
 
@@ -212,6 +212,25 @@ describe('getFlattenedFields', () => {
       fields.forEach(field => {
         expect(getPath(testCase.sfdcObj, field)).not.toBeUndefined();
       });
+    });
+  });
+
+  it('Should use only the alias when an aggregate function of a relationship field is nested in another function', () => {
+    const query = parseQuery('SELECT Email, FORMAT(MAX(Account.CreatedDate)) newest FROM Contact GROUP BY Email');
+    expect(utils.getFlattenedFields(query)).toEqual(['Email', 'newest']);
+  });
+
+  it('Should keep the relationship path for an aliased function that is not an aggregate', () => {
+    const query = parseQuery('SELECT Id, FORMAT(Account.CreatedDate) created FROM Contact');
+    expect(utils.getFlattenedFields(query)).toEqual(['Id', 'Account.created']);
+  });
+
+  ['ROLLUP', 'CUBE'].forEach(fn => {
+    it(`Should remove the relationship from fields grouped with ${fn}`, () => {
+      const query = parseQuery(
+        `SELECT Account.Industry, LeadSource, COUNT(Id) cnt FROM Contact GROUP BY ${fn}(Account.industry, LeadSource)`,
+      );
+      expect(utils.getFlattenedFields(query)).toEqual(['Industry', 'LeadSource', 'cnt']);
     });
   });
 
